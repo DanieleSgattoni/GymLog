@@ -102,7 +102,7 @@ class DatabaseHelper {
       {"exercise_name": "Leg Curl"},
       {"exercise_name": "Calf Raise"},
 
-      //Core
+      //Addominali
       {"exercise_name": "Crunch"},
       {"exercise_name": "Plank"},
       {"exercise_name": "Sit Up"},
@@ -168,7 +168,7 @@ class DatabaseHelper {
       "Leg Curl": ["Gambe"],
       "Calf Raise": ["Polpacci"],
 
-      //Core
+      //Addominali
       "Crunch": ["Addominali"],
       "Plank": ["Addominali"],
       "Sit Up": ["Addominali"],
@@ -212,6 +212,7 @@ class DatabaseHelper {
     }
   }
 
+  /// Ottiene tutti gli esercizi con i relativi gruppi muscolari associati
   Future<List<ExerciseDefinition>> getAllExercises() async {
     final db = await database;
     final result = await db.query('exercises');
@@ -240,12 +241,39 @@ class DatabaseHelper {
     return exercises;
   }
 
+  Future<void> insertExercise(String name, List<String> muscleGroups) async {
+    final db = await database;
+
+    //Inserisce l'esercizio
+    final exId = await db.insert('exercises', {'exercise_name': name});
+
+    //Associa i gruppi muscolari
+    for (final mgName in muscleGroups) {
+      final mgRows = await db.query(
+        'groups',
+        columns: ['id'],
+        where: 'muscle_group_name = ?',
+        whereArgs: [mgName],
+        limit: 1,
+      );
+      if (mgRows.isEmpty) continue;
+      final mgId = mgRows.first['id'] as int;
+
+      await db.insert(
+        'exercise_groups',
+        {'exercise_id': exId, 'muscle_id': mgId},
+      );
+    }
+  }
+
+  /// Ottiene tutti i gruppi muscolari
   Future<List<String>> getMuscleGroups() async {
     final db = await database;
     final result = await db.query('groups');
     return result.map((e) => e['muscle_group_name'] as String).toList();
   }
 
+  /// Elimina il database (per scopi di testing)
   Future<void> delete() async {
     final dbPath = await getDatabasesPath();
     final path = join(dbPath, 'gym_log.db');

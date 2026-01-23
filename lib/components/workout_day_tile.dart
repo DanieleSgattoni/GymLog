@@ -30,6 +30,7 @@ class _WorkoutDayTileState extends State<WorkoutDayTile> {
   bool _isEditingName = false;
   bool _isModalFullScreen = false;
   final TextEditingController _nameController = TextEditingController();
+  final TextEditingController _searchController = TextEditingController();
 
   List<String> muscleGroups = [];
   List<String> selectedMuscleGroups = [];
@@ -51,7 +52,7 @@ class _WorkoutDayTileState extends State<WorkoutDayTile> {
   }
 
   //Filtra gli esercizi
-  Future<void> _filterExercises(StateSetter setModalState) async {
+  Future<void> _filterExercises(StateSetter setModalState, {String? searchQuery}) async {
     //Se non è stato selezionato nessun gruppo muscolare mostra tutti gli esercizi
     if (selectedMuscleGroups.isEmpty) {
       filteredExercises = allExercises;
@@ -62,6 +63,14 @@ class _WorkoutDayTileState extends State<WorkoutDayTile> {
         return exercise.muscleGroups.any((group) => selectedMuscleGroups.contains(group));
       }).toList();
     }
+
+    //Filtra in base alla query di ricerca
+    if (searchQuery != null && searchQuery.isNotEmpty) {
+      filteredExercises = filteredExercises.where((exercise) {
+        return exercise.name.toLowerCase().contains(searchQuery.toLowerCase());
+      }).toList();
+    }
+
     setModalState(() {});
   }
 
@@ -76,6 +85,7 @@ class _WorkoutDayTileState extends State<WorkoutDayTile> {
       builder: (context) {
         return StatefulBuilder(
           builder: (BuildContext context, StateSetter setModalState) {
+            _filterExercises(setModalState, searchQuery: _searchController.text);
             return Container(
               decoration: BoxDecoration(
                 color: ThemeColors.backgroundColor,
@@ -134,9 +144,10 @@ class _WorkoutDayTileState extends State<WorkoutDayTile> {
                   Padding(
                     padding: const EdgeInsets.only(left: 8),
                     child: InputField(
-                      controller: TextEditingController(), 
+                      controller: _searchController, 
                       hintText: "Cerca esercizio",
                       prefixIcon: Icons.search,
+                      onChanged: (value) => _filterExercises(setModalState, searchQuery: value),
                     ),
                   ),
 
@@ -199,14 +210,46 @@ class _WorkoutDayTileState extends State<WorkoutDayTile> {
 
                   SizedBox(height: 16),
 
+                  //Elenco esercizi filtrati
                   Expanded(
                     child: Padding(
                       padding: const EdgeInsets.only(left: 8),
                       child: ListView.builder(
-                        itemCount: allExercises.length,
+                        itemCount: filteredExercises.isEmpty 
+                        ? 1 //Mostra messaggio se non ci sono esercizi
+                        : filteredExercises.length,
+
                         itemBuilder: (context, index) {
-                          final exercise = allExercises[index];
-                          
+                          if (filteredExercises.isEmpty) {
+                            return Center(
+                              child: Padding(
+                                padding: const EdgeInsets.all(16.0),
+                                child: Column(
+                                  children: [
+                                    Text(
+                                      "Nessun esercizio trovato",
+                                      style: TextStyle(color: Colors.white70),
+                                    ),
+                                    TextButton.icon(
+                                      //Apre la schermata per aggiungere un nuovo esercizio e ricarica la lista al ritorno
+                                      onPressed: () async => 
+                                        await Navigator.of(context).pushNamed('add_exercise_to_db')
+                                        .then(
+                                          (_) async {
+                                            await _loadData();
+                                            _filterExercises(setModalState, searchQuery: _searchController.text);
+                                          } 
+                                        ), 
+                                      icon: Icon(Icons.add), 
+                                      label: Text("Aggiungi nuovo esercizio")
+                                    )
+                                  ],
+                                ),
+                              ),
+                            );
+                          }
+
+                          final exercise = filteredExercises[index];
                           return ExerciseDefinitionTile( 
                             exercise: exercise,
                             onTap: () {
