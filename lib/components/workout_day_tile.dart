@@ -60,7 +60,7 @@ class _WorkoutDayTileState extends State<WorkoutDayTile> {
     //Altrimenti filtra gli esercizi in base ai gruppi muscolari selezionati
     else {
       filteredExercises = allExercises.where((exercise) {
-        return exercise.muscleGroups.any((group) => selectedMuscleGroups.contains(group));
+        return selectedMuscleGroups.every((group) => exercise.muscleGroups.contains(group));
       }).toList();
     }
 
