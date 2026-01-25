@@ -3,6 +3,7 @@ import 'package:sqflite/sqflite.dart';
 import 'package:path/path.dart';
 import 'dart:async';
 import 'package:gym_log_refactor/models/definition.dart';
+import 'package:gym_log_refactor/models/workout.dart';
 
 class DatabaseHelper {
   static final DatabaseHelper _instance = DatabaseHelper._internal();
@@ -29,11 +30,77 @@ class DatabaseHelper {
   }
 
   Future<void> _onCreate(Database db, int version) async {
-    //Dichiarazione tabella gruppi muscolari
+    //Tabella gruppi muscolari
     await db.execute('''
       CREATE TABLE groups(
         id INTEGER PRIMARY KEY AUTOINCREMENT,
         muscle_group_name TEXT NOT NULL UNIQUE
+      )
+    ''');
+
+    //Tabella esercizi
+    await db.execute('''
+      CREATE TABLE exercises(
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        exercise_name TEXT NOT NULL UNIQUE
+      )
+    ''');
+
+    //Tabella di associazione esercizi - gruppi muscolari
+    await db.execute('''
+      CREATE TABLE exercise_groups(
+        exercise_id INTEGER,
+        muscle_id INTEGER,
+        PRIMARY KEY (exercise_id, muscle_id),
+        FOREIGN KEY (exercise_id) REFERENCES exercises(id),
+        FOREIGN KEY (muscle_id) REFERENCES groups(id)
+      )
+    ''');
+    
+
+    //Tabella schede di allenamento
+    await db.execute('''
+      CREATE TABLE workout_plans(
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        name TEXT NOT NULL,
+        notes TEXT
+      )
+    ''');
+
+    //Tabella giornate di allenamento
+    await db.execute('''
+      CREATE TABLE workout_plan_days(
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        workout_plan_id INTEGER,
+        day_name TEXT,
+        day_order INTEGER,
+        FOREIGN KEY (workout_plan_id) REFERENCES workout_plans(id)
+      )
+    ''');
+
+    //Tabella esercizi
+    await db.execute('''
+      CREATE TABLE workout_plan_exercises(
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        workout_plan_day_id INTEGER,
+        exercise_id INTEGER,
+        exercise_name TEXT,
+        exercise_order INTEGER,
+        FOREIGN KEY (workout_plan_day_id) REFERENCES workout_plan_days(id),
+        FOREIGN KEY (exercise_id) REFERENCES exercises(id)
+      )
+    ''');
+
+    //Tabella set
+    await db.execute('''
+      CREATE TABLE workout_plan_sets(
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        workout_plan_exercise_id INTEGER,
+        repetitions INTEGER,
+        repetitions_unit TEXT,
+        weight REAL,
+        weight_unit TEXT,
+        FOREIGN KEY (workout_plan_exercise_id) REFERENCES workout_plan_exercises(id)
       )
     ''');
 
@@ -54,14 +121,6 @@ class DatabaseHelper {
     for (final group in defaultGroups) {
       await db.insert('groups', group);
     }
-
-    //Dichiarazione tabella esercizi
-    await db.execute('''
-      CREATE TABLE exercises(
-        id INTEGER PRIMARY KEY AUTOINCREMENT,
-        exercise_name TEXT NOT NULL UNIQUE
-      )
-    ''');
 
     final defaultExercises = [
       //Petto
@@ -116,17 +175,6 @@ class DatabaseHelper {
     for (final ex in defaultExercises) {
       await db.insert('exercises', ex);
     }
-
-    //Dichiarazione tabella di associazione esercizi - gruppi muscolari
-    await db.execute('''
-      CREATE TABLE exercise_groups(
-        exercise_id INTEGER,
-        muscle_id INTEGER,
-        PRIMARY KEY (exercise_id, muscle_id),
-        FOREIGN KEY (exercise_id) REFERENCES exercises(id),
-        FOREIGN KEY (muscle_id) REFERENCES groups(id)
-      )
-    ''');
 
     //Associazioni esercizi - gruppi muscolari
     final exerciseGroupMappings = {
@@ -271,6 +319,174 @@ class DatabaseHelper {
     final db = await database;
     final result = await db.query('groups');
     return result.map((e) => e['muscle_group_name'] as String).toList();
+  }
+
+  Future<void> saveWorkoutPlan(WorkoutPlan workoutPlan) async {
+    final db = await database;
+    
+    //Salva intestazione della scheda
+    final workoutPlanId = await db.insert(
+      'workout_plans', {
+        'name': workoutPlan.name,
+        'notes': workoutPlan.notes,
+      }
+    );
+
+    //Salva le giornate di allenamento
+    for (int dayIndex = 0; dayIndex < workoutPlan.workouts.length; dayIndex++) {
+      final workoutDay = workoutPlan.workouts[dayIndex];
+      final workoutPlanDayId = await db.insert(
+        'workout_plan_days', {
+          'workout_plan_id': workoutPlanId,
+          'day_name': workoutDay.name,
+          'day_order': dayIndex,
+        }
+      );
+
+      //Salva gli esercizi della giornata
+      for (int exIndex = 0; exIndex < workoutDay.exercises.length; exIndex++) {
+        final workoutExercise = workoutDay.exercises[exIndex];
+        final workoutPlanExerciseId = await db.insert(
+          'workout_plan_exercises', {
+            'workout_plan_day_id': workoutPlanDayId,
+            'exercise_name': workoutExercise.name,
+            'exercise_id': workoutExercise.id,
+            'exercise_order': exIndex,
+          }
+        );
+
+        //Salva i set dell'esercizio
+        for (final set in workoutExercise.sets) {
+          await db.insert(
+            'workout_plan_sets', {
+              'workout_plan_exercise_id': workoutPlanExerciseId,
+              'repetitions': set.value,
+              'repetitions_unit': set.valueUnit,
+              'weight': set.weight,
+              'weight_unit': set.weightUnit,
+            }
+          );
+        }
+      }
+    }
+  }
+
+  Future<WorkoutPlan?> getWorkoutPlanById(int id) async {
+    final db = await database;
+
+    //Ottiene l'intestazione della scheda
+    final wpRows = await db.query(
+      'workout_plans',
+      where: 'id = ?',
+      whereArgs: [id],
+      limit: 1,
+    );
+    if (wpRows.isEmpty) return null;
+
+    final wpRow = wpRows.first;
+    final workoutPlan = WorkoutPlan(
+      id: wpRow['id'] as int,
+      name: wpRow['name'] as String,
+      notes: wpRow['notes'] as String?,
+      workouts: [],
+    );
+
+    //Ottiene le giornate di allenamento
+    final dayRows = await db.query(
+      'workout_plan_days',
+      where: 'workout_plan_id = ?',
+      whereArgs: [id],
+      orderBy: 'day_order ASC',
+    );
+
+    for (final dayRow in dayRows) {
+      final dayId = dayRow['id'] as int;
+      final workoutDay = Workout(name: dayRow['day_name'] as String, exercises: []);
+
+      //Ottiene gli esercizi della giornata
+      final exRows = await db.query(
+        'workout_plan_exercises',
+        where: 'workout_plan_day_id = ?',
+        whereArgs: [dayId],
+        orderBy: 'exercise_order ASC',
+      );
+
+      for (final exRow in exRows) {
+        final exId = exRow['exercise_id'] as int;
+        final workoutExercise = Exercise(name: exRow['exercise_name'] as String, sets: [], id: exId);
+
+        //Ottiene i set dell'esercizio
+        final setRows = await db.query(
+          'workout_plan_sets',
+          where: 'workout_plan_exercise_id = ?',
+          whereArgs: [exRow['id']],
+        );
+
+        for (final setRow in setRows) {
+          final workoutSet = WorkoutSet(
+            value: setRow['repetitions'] as int,
+            weight: setRow['weight'] as double?,
+          )
+            ..valueUnit = setRow['repetitions_unit'] as String
+            ..weightUnit = setRow['weight_unit'] as String;
+
+          workoutExercise.sets.add(workoutSet);
+        }
+
+        workoutDay.exercises.add(workoutExercise);
+      }
+
+      workoutPlan.workouts.add(workoutDay);
+    }
+
+    return workoutPlan;
+  }
+
+  //  DEBUG  \\
+
+  /// Stampa tutte le schede salvate in console
+  Future<void> printAllWorkoutPlans() async {
+    final db = await database;
+    final workoutPlans = await db.query('workout_plans');
+
+    for (final wp in workoutPlans) {
+      final wpId = wp['id'] as int;
+      print('Workout Plan: ${wp['name']} (ID: $wpId)');
+
+      final workoutDays = await db.query(
+        'workout_plan_days',
+        where: 'workout_plan_id = ?',
+        whereArgs: [wpId],
+        orderBy: 'day_order ASC',
+      );
+
+      for (final wd in workoutDays) {
+        final wdId = wd['id'] as int;
+        print('  Workout Day: ${wd['day_name']} (ID: $wdId)');
+
+        final workoutExercises = await db.query(
+          'workout_plan_exercises',
+          where: 'workout_plan_day_id = ?',
+          whereArgs: [wdId],
+          orderBy: 'exercise_order ASC',
+        );
+
+        for (final we in workoutExercises) {
+          final weId = we['id'] as int;
+          print('    Exercise: ${we['exercise_name']} (ID: ${we['exercise_id']})');
+
+          final workoutSets = await db.query(
+            'workout_plan_sets',
+            where: 'workout_plan_exercise_id = ?',
+            whereArgs: [weId],
+          );
+
+          for (final ws in workoutSets) {
+            print('      Set: Reps=${ws['repetitions']} ${ws['repetitions_unit']}, Weight=${ws['weight']} ${ws['weight_unit']}');
+          }
+        }
+      }
+    }
   }
 
   /// Elimina il database (per scopi di testing)

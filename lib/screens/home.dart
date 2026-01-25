@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:gym_log_refactor/components/last_workout_tile.dart';
 import 'package:gym_log_refactor/data/chart.dart';
+import 'package:gym_log_refactor/data/db.dart';
 
 class HomePage extends StatefulWidget {
   const HomePage({super.key});
@@ -49,7 +50,7 @@ class _HomePageState extends State<HomePage> {
 
             //Bottone per iniziare un nuovo allenamento
             FilledButton(
-              onPressed: () {}, 
+              onPressed: () => DatabaseHelper().printAllWorkoutPlans(), 
               child: Row(
                 mainAxisAlignment: MainAxisAlignment.center,
                 children: [

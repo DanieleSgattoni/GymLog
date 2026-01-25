@@ -3,12 +3,13 @@ import 'package:gym_log_refactor/components/input_field.dart';
 import 'package:gym_log_refactor/components/snackbar.dart';
 import 'package:gym_log_refactor/components/workout_day_tile.dart';
 import 'package:gym_log_refactor/components/confirm_dialog.dart';
+import 'package:gym_log_refactor/data/db.dart';
 import 'package:gym_log_refactor/models/workout.dart';
 
 class CreateWorkoutPlan extends StatefulWidget {
   const CreateWorkoutPlan({
     super.key,
-    this.workoutPlan,
+    this.workoutPlan ,
   });
 
   final WorkoutPlan? workoutPlan;
@@ -33,6 +34,25 @@ class _CreateWorkoutPlanState extends State<CreateWorkoutPlan> {
     workoutPlan = widget.workoutPlan ?? WorkoutPlan(name: "Scheda del ${DateTime.now().day}/${DateTime.now().month}/${DateTime.now().year}", workouts: []);
     _workoutPlanNameController.text = workoutPlan.name;
     _notesController.text = workoutPlan.notes ?? "";
+  }
+
+  void _saveWorkoutPlan() {
+    if (_workoutPlanNameController.text.isEmpty) {
+      CustomSnackBar.error(context, "Il nome della scheda non può essere vuoto.");
+      return;
+    }
+    if (workoutPlan.workouts.isEmpty) {
+      CustomSnackBar.error(context, "La scheda non può essere vuota");
+      return;
+    }
+
+    //Salva i dati nella scheda
+    workoutPlan.name = _workoutPlanNameController.text;
+    workoutPlan.notes = _notesController.text.isNotEmpty ? _notesController.text : null;
+
+    DatabaseHelper().saveWorkoutPlan(workoutPlan);
+
+    Navigator.of(context).pop(workoutPlan);
   }
 
   @override
@@ -62,13 +82,9 @@ class _CreateWorkoutPlanState extends State<CreateWorkoutPlan> {
         appBar: AppBar(
           title: const Text("Crea nuova"),
           actions: [
-            TextButton(onPressed: () {
-              workoutPlan.name = _workoutPlanNameController.text;
-              workoutPlan.notes = _notesController.text.isNotEmpty ? _notesController.text : null;
-              print(workoutPlan);
-              CustomSnackBar.success(context, "Scheda salvata con successo");
-            }, 
-            child: const Text("SALVA"))
+            TextButton(
+              onPressed: _saveWorkoutPlan,
+              child: const Text("SALVA"))
           ],
         ),
         body: SingleChildScrollView(

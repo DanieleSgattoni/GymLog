@@ -9,6 +9,7 @@ class Units {
 }
 
 class WorkoutPlan {
+  int? id;                //ID della scheda (opzionale usato per il DB)
   String name;            //Nome della scheda
   List<Workout> workouts; //Giorni di allenamento
   String? notes;          //Note aggiuntive (opzionale)
@@ -17,6 +18,7 @@ class WorkoutPlan {
     required this.name,
     required this.workouts,
     this.notes,
+    this.id,
   });
 
   void addNewWorkoutDay() {
@@ -35,12 +37,14 @@ class WorkoutPlan {
 
 //Giorno di allenamento
 class Workout {
+  int? id;                  //ID del giorno (opzionale usato per il DB)
   String name;              //Nome del giorno
   List<Exercise> exercises; //Esercizi del giorno
 
   Workout({
     required this.name, 
-    required this.exercises
+    required this.exercises,
+    this.id,
   });
 
   @override
@@ -51,12 +55,14 @@ class Workout {
 
 //Singolo esercizio
 class Exercise {
-  String name;        //Nome dell'esercizio
-  List<WorkoutSet> sets; //
+  String name;           //Nome dell'esercizio
+  List<WorkoutSet> sets; //Set dell'esercizio
+  int? id;               //ID dell'esercizio (opzionale usato per il DB)
 
   Exercise({
     required this.name, 
-    required this.sets
+    required this.sets,
+    this.id,
   });
 
   @override

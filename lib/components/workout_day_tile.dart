@@ -255,6 +255,7 @@ class _WorkoutDayTileState extends State<WorkoutDayTile> {
                             onTap: () {
                               widget.workoutPlan.exercises.add(
                                 Exercise(
+                                  id: exercise.id,
                                   name: exercise.name,
                                   sets: [],
                                 )
@@ -375,7 +376,7 @@ class _WorkoutDayTileState extends State<WorkoutDayTile> {
                     final exercise = widget.workoutPlan.exercises[index];
                     return ExerciseTile(
                       exercise,                   //Oggetto esercizio
-                      key: ValueKey("ex_$index"), //Chiave unica per il reorderable
+                      key: ObjectKey(exercise),   //Chiave unica basata sull'identità dell'oggetto
                       onDelete: () {
                         setState(() {
                           widget.workoutPlan.exercises.removeAt(index);
